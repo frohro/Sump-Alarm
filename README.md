@@ -10,7 +10,6 @@ A MicroPython-based sump pump alarm system for ESP32-C3 that monitors water leve
   - Telegram messages
   - Email alerts via Gmail
   - Push notifications via Ntfy.sh
-  - SMS via email-to-SMS gateways
 
 ## Setup Instructions
 
@@ -51,8 +50,7 @@ cd sump-alarm
    # Email Recipients
    EMAIL_RECIPIENTS = [
        "your_email@example.com",
-       "another_person@example.com",
-       "1234567890@tmomail.net"  # SMS via carrier gateway
+       "another_person@example.com"
    ]
    ```
 
@@ -77,11 +75,8 @@ cd sump-alarm
 2. Install Ntfy app on your phone
 3. Subscribe to your topic in the app
 
-**SMS via Email:**
-- T-Mobile: `number@tmomail.net`
-- Verizon: `number@vtext.com`
-- AT&T: `number@txt.att.net`
-- Add these to `EMAIL_RECIPIENTS` for SMS alerts
+**Note on SMS via Email:**
+Carrier email-to-SMS gateways (AT&T, T-Mobile, Verizon) have been shut down or deprecated and are no longer supported. Use ntfy.sh, Telegram, or email instead.
 
 ### 3. Upload to ESP32-C3
 

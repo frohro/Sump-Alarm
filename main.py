@@ -312,7 +312,7 @@ def send_notifications():
     
     # Try Gmail next
     try:
-        # List of email recipients (includes SMS via email gateway)
+        # List of email recipients
         recipients = config.EMAIL_RECIPIENTS
         email_success = send_gmail_alert(recipients)
         if email_success:

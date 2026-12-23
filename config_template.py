@@ -20,10 +20,8 @@ GMAIL_APP_PASSWORD = "16_CHARACTER_APP_PASSWORD"
 # Create your own unique topic at https://ntfy.sh
 NTFY_TOPIC = "your_unique_topic"
 
-# Email Recipients (includes SMS via email-to-SMS gateways)
+# Email Recipients
 EMAIL_RECIPIENTS = [
     "your_email@example.com",
     "another_email@example.com",
-    # SMS gateways (example for T-Mobile):
-    # "1234567890@tmomail.net"
 ]
