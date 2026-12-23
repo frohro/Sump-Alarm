@@ -60,9 +60,12 @@ def test_telegram():
     except Exception as e:
         print(f"   ✗ Telegram error: {e}")
         return False
+    finally:
+        if response:
+            response.close()
 
 def test_gmail():
-    """Send Gmail notification (only to rob.frohne, not wife!)"""
+    """Send Gmail notification (only to first recipient in config)"""
     print("\n2. Testing Gmail...")
     
     try:
@@ -73,8 +76,11 @@ def test_gmail():
         
         gmail = email_sender.GmailSender(gmail_user, app_password)
         
-        # Only send to Rob for this test!
-        recipients = ["rob.frohne@wallawalla.edu"]
+        # Only send to the first configured recipient for this test
+        recipients = config.EMAIL_RECIPIENTS[:1]
+        if not recipients:
+            print("   ✗ No EMAIL_RECIPIENTS configured")
+            return False
         subject = "🚨 SUMP ALARM (COMBINED TEST)"
         message = "This is a COMBINED TEST of all notification systems.\n\nTelegram, Gmail, and Ntfy are all being tested together."
         

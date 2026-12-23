@@ -8,6 +8,7 @@ import socket
 import time
 import urequests
 import gc
+import config
 
 def memory_status():
     """Print memory usage information"""
@@ -88,7 +89,7 @@ def run_diagnostics():
     memory_status()
     
     # WiFi test
-    if not wifi_connect("Frohne-2.4GHz", ""):
+    if not wifi_connect(config.WIFI_SSID, config.WIFI_PASSWORD):
         print("WiFi connection failed, cannot continue tests")
         return
     

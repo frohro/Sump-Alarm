@@ -119,6 +119,11 @@ def send_telegram_message():
     finally:
         # Memory after request
         gc.collect()
+        if response:
+            try:
+                response.close()
+            except Exception:
+                pass
         print(f"Free memory after request: {gc.mem_free()} bytes")
 
 def main():

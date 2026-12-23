@@ -41,7 +41,7 @@ def test_ntfy():
     print("\nNtfy.sh Test")
     print("============")
     print("Make sure you have the Ntfy app installed and")
-    print("subscribed to topic: frohne-sump-alarm")
+    print(f"subscribed to topic: {config.NTFY_TOPIC}")
     print()
     
     gc.collect()

@@ -85,25 +85,41 @@ def run_connection_tests():
         ("api.telegram.org", 443),
         ("smtp.gmail.com", 465)
     ]
-    
+
+    import ssl
     for host, port in https_hosts:
+        s = None
+        ss = None
         try:
-            print(f"Connecting to {host}:{port}...")
-            s = socket.socket()
+            print(f"Resolving and connecting to {host}:{port}...")
+            addr = socket.getaddrinfo(host, port)[0][-1]
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             s.settimeout(5)
-            
-            # Try to establish SSL connection
-            print(f"Setting up SSL for {host}:{port}...")
-            import ssl
-            ss = ssl.wrap_socket(s, server_hostname=host)
-            
-            print(f"Connecting to {host}:{port}...")
-            ss.connect((host, port))
+            s.connect(addr)
+
+            print(f"Wrapping {host}:{port} with TLS...")
+            if hasattr(ssl, "SSLContext"):
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                ctx.verify_mode = ssl.CERT_NONE
+                ss = ctx.wrap_socket(s, server_hostname=host)
+            else:
+                ss = ssl.wrap_socket(s, server_hostname=host)
+
             print(f"Connected to {host}:{port} successfully!")
-            ss.close()
         except Exception as e:
             print(f"Failed to connect to {host}:{port}: {e}")
-    
+        finally:
+            if ss:
+                try:
+                    ss.close()
+                except Exception:
+                    pass
+            elif s:
+                try:
+                    s.close()
+                except Exception:
+                    pass
+
     print("\nTest completed!")
     gc.collect()
 

@@ -115,231 +115,169 @@ def make_http_request(url, method="GET", headers=None, data=None, timeout=30):
         gc.collect()
         print_memory_status(f"After HTTP {method} request")
 
+def _import_requests():
+    """Import requests (or urequests alias on older MicroPython firmware)"""
+    try:
+        import requests
+        return requests
+    except ImportError:
+        import urequests
+        return urequests
+
+def sync_time():
+    """Sync UTC clock via NTP after WiFi connects (non-fatal if it fails)"""
+    if time.localtime()[0] >= 2024:
+        return
+    try:
+        import ntptime
+        ntptime.settime()
+        print("Clock synced via NTP")
+    except Exception as e:
+        print(f"NTP sync skipped: {e}")
+
 def send_telegram_alert():
-    """Send alert through Telegram using urequests with fallback to direct socket"""
+    """Send alert through Telegram Bot API using HTTPS POST JSON"""
     print("Preparing Telegram alert...")
     bot_token = config.TELEGRAM_BOT_TOKEN
     chat_id = config.TELEGRAM_CHAT_ID
     message = "🚨 SUMP ALARM! Water level is high! Check the sump pump immediately!"
-    
-    # Simpler approach first - use urequests with simplified parameters
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    payload = {"chat_id": chat_id, "text": message}
+
+    requests = _import_requests()
+    response = None
     try:
-        import urequests
-        print("Trying urequests with simplified parameters...")
-        
-        # Encode message for URL
-        encoded_message = message.replace(" ", "%20")
-        
-        # Simple URL with minimum parameters
-        simple_url = f"https://api.telegram.org/bot{bot_token}/sendMessage?chat_id={chat_id}&text={encoded_message}"
-        
-        # Attempt the request with generous timeout
-        print("Sending request via urequests...")
-        response = urequests.get(simple_url, timeout=30)
-        
-        # Check response
+        print("Sending POST request to Telegram...")
+        response = requests.post(url, json=payload, timeout=20)
         if response.status_code == 200:
-            print("Telegram message sent successfully via urequests")
-            response.close()
+            print("Telegram message sent successfully")
             return True
-        else:
-            print(f"urequests failed with status code: {response.status_code}")
-            response.close()
-    except Exception as e:
-        print(f"urequests approach failed: {e}")
-    
-    # Telegram Web API backup approach - no TLS, just HTTP
-    try:
-        print("Trying Telegram Bot API via HTTP (backup method)...")
-        
-        import socket
-        import json
-        
-        # Create a plain socket (no SSL)
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM) 
-        sock.settimeout(5)  # Short timeout
-        
-        # Connect to the Telegram API server on port 80 (HTTP)
-        print("Connecting to api.telegram.org:80...")
-        sock.connect(("api.telegram.org", 80))
-        
-        # URL-encode the message for HTTP
-        encoded_message = message.replace(" ", "%20").replace("!", "%21")
-        
-        # Construct HTTP GET request
-        request = (
-            f"GET /bot{bot_token}/sendMessage?chat_id={chat_id}&text={encoded_message} HTTP/1.1\r\n"
-            "Host: api.telegram.org\r\n"
-            "Connection: close\r\n\r\n"
-        )
-        
-        # Send the request
-        print("Sending HTTP request...")
-        sock.send(request.encode())
-        
-        # Read the response
-        print("Reading response...")
-        response = b""
-        while True:
-            try:
-                data = sock.recv(1024)
-                if not data:
-                    break
-                response += data
-            except:
-                break
-        
-        # Close the socket
-        sock.close()
-        
-        # Process the response
-        response_str = response.decode()
-        
-        # Check if the response contains a success indicator
-        if "200 OK" in response_str and "true" in response_str:
-            print("Telegram alert sent successfully via HTTP")
-            return True
-        else:
-            print("HTTP method failed")
-            print(response_str[:200] + "...")
-            return False
-            
-    except Exception as e:
-        print(f"HTTP method failed: {e}")
+        print(f"Telegram failed with status code: {response.status_code}")
         return False
-        
-    # All methods failed
-    return False
+    except Exception as e:
+        print(f"Telegram alert failed: {e}")
+        return False
+    finally:
+        if response:
+            try:
+                response.close()
+            except Exception:
+                pass
 
 def send_ntfy_alert():
     """Send push notification via ntfy.sh (free service)"""
     print("Preparing Ntfy alert...")
+    topic = config.NTFY_TOPIC
+    url = f"https://ntfy.sh/{topic}"
+    headers = {
+        "Title": "SUMP ALARM!",
+        "Priority": "urgent",
+        "Tags": "warning,rotating_light"
+    }
+    message = "Water level is high! Check the sump pump immediately!"
+
+    requests = _import_requests()
+    response = None
     try:
-        import urequests
-        
-        # Your unique topic - subscribe to this in the Ntfy app
-        topic = config.NTFY_TOPIC
-        url = f"https://ntfy.sh/{topic}"
-        
-        headers = {
-            "Title": "SUMP ALARM!",
-            "Priority": "urgent",
-            "Tags": "warning,rotating_light"
-        }
-        
-        message = "Water level is high! Check the sump pump immediately!"
-        
-        response = urequests.post(url, headers=headers, data=message, timeout=15)
-        
+        response = requests.post(url, headers=headers, data=message, timeout=15)
         if response.status_code == 200:
             print("Ntfy alert sent successfully")
-            response.close()
             return True
-        else:
-            print(f"Ntfy failed with status: {response.status_code}")
-            response.close()
-            return False
-            
+        print(f"Ntfy failed with status: {response.status_code}")
+        return False
     except Exception as e:
         print(f"Ntfy alert failed: {e}")
         return False
+    finally:
+        if response:
+            try:
+                response.close()
+            except Exception:
+                pass
 
 def send_gmail_alert(recipients):
     """Send email alert using Gmail's SMTP server with App Password"""
     print("Preparing Gmail alert...")
-    
+    if not recipients:
+        print("No email recipients configured - skipping Gmail")
+        return True
+
     try:
         import email_sender
-        
-        # Force garbage collection before email send
+
         gc.collect()
-        
-        # Gmail credentials - replace with your own
-        gmail_user = config.GMAIL_USER
-        # App password (NOT your regular Gmail password)
-        app_password = config.GMAIL_APP_PASSWORD  # No spaces
-        
-        # Create Gmail sender
-        gmail = email_sender.GmailSender(gmail_user, app_password)
-        
-        # Email content
+        gmail = email_sender.GmailSender(config.GMAIL_USER, config.GMAIL_APP_PASSWORD)
+
+        t = time.localtime()
+        alert_time = f"{t[0]:04d}-{t[1]:02d}-{t[2]:02d} {t[3]:02d}:{t[4]:02d}:{t[5]:02d} UTC"
+
         subject = "URGENT: Sump Pump Alert!"
-        message = "The water level in your sump is high! Please check the sump immediately!\n\n"
-        message += f"Alert Time: {time.localtime()}\n"
-        message += "Do not flush the toilet or run the water downstairs!\n\n"
-        message += "This is an automated message from your Sump Pump Alarm system."
-        
+        message = (
+            "The water level in your sump is high! Please check the sump immediately!\n\n"
+            f"Alert Time: {alert_time}\n"
+            "Do not flush the toilet or run the water downstairs!\n\n"
+            "This is an automated message from your Sump Pump Alarm system."
+        )
+
         print("Sending email via Gmail SMTP...")
         success = gmail.send_email(recipients, subject, message)
-        
         if success:
             print(f"Email alert sent to {', '.join(recipients)}")
             return True
-        else:
-            print("Email alert failed")
-            return False
-            
+        print("Email alert failed")
+        return False
     except Exception as e:
         print(f"Email alert error: {e}")
         return False
 
-def send_notifications():
-    """Send notifications through all configured channels"""
-    success = False
-    
+def send_notifications(sent_channels):
+    """Send notifications for any channel not yet marked True"""
     print_memory_status("Start of notifications")
-    
-    # Try to connect to WiFi first
+
     print("Connecting to WiFi...")
     if not connect_wifi(config.WIFI_SSID, config.WIFI_PASSWORD):
         print("WiFi connection failed, cannot send notifications")
         return False
-        
+
     print("WiFi connected")
+    sync_time()
     gc.collect()
-    
-    # Try Telegram first
-    try:
-        telegram_success = send_telegram_alert()
-        if telegram_success:
-            success = True
-            print("Telegram notification succeeded")
-    except Exception as e:
-        print(f"Telegram module failure: {e}")
-    
-    # Force garbage collection between notification methods
-    gc.collect()
-    
-    # Try Gmail next
-    try:
-        # List of email recipients
-        recipients = config.EMAIL_RECIPIENTS
-        email_success = send_gmail_alert(recipients)
-        if email_success:
-            success = True
-            print("Gmail notification succeeded")
-    except Exception as e:
-        print(f"Gmail module failure: {e}")
-    
-    # Force garbage collection between notification methods
-    gc.collect()
-    
-    # Try Ntfy (free push notification)
-    try:
-        ntfy_success = send_ntfy_alert()
-        if ntfy_success:
-            success = True
-            print("Ntfy notification succeeded")
-    except Exception as e:
-        print(f"Ntfy module failure: {e}")
-    
+
+    if not sent_channels["telegram"]:
+        try:
+            if send_telegram_alert():
+                sent_channels["telegram"] = True
+                print("Telegram notification succeeded")
+        except Exception as e:
+            print(f"Telegram module failure: {e}")
+        gc.collect()
+
+    if not sent_channels["gmail"]:
+        try:
+            if send_gmail_alert(config.EMAIL_RECIPIENTS):
+                sent_channels["gmail"] = True
+                print("Gmail notification succeeded")
+        except Exception as e:
+            print(f"Gmail module failure: {e}")
+        gc.collect()
+
+    if not sent_channels["ntfy"]:
+        try:
+            if send_ntfy_alert():
+                sent_channels["ntfy"] = True
+                print("Ntfy notification succeeded")
+        except Exception as e:
+            print(f"Ntfy module failure: {e}")
+        gc.collect()
+
     print_memory_status("End of notifications")
-    return success
+    return all(sent_channels.values())
 
 # Debouncing configuration
 DEBOUNCE_SECONDS = 15      # Switch must be on for this many seconds before alarm
 SAMPLE_INTERVAL_MS = 100   # Sample interval in milliseconds for debouncing
 SAMPLES_REQUIRED = 10      # Number of consecutive samples required to confirm state
+RETRY_INTERVAL_MS = 600_000  # Retry failed channels every 10 minutes
 
 def read_sensor_debounced(samples=SAMPLES_REQUIRED, interval_ms=SAMPLE_INTERVAL_MS):
     """Read sensor with debouncing - requires multiple consistent readings"""
@@ -364,7 +302,8 @@ def read_sensor_debounced(samples=SAMPLES_REQUIRED, interval_ms=SAMPLE_INTERVAL_
 
 # Initialization
 print_memory_status("Startup")
-notificationSent = False
+sent_channels = {"telegram": False, "gmail": False, "ntfy": False}
+lastRetryMs = None
 notBuzzingYet = True
 secondsFlooded = 0
 alarmTriggered = False  # Track if we've already triggered the alarm
@@ -390,59 +329,59 @@ print(f'Debounce threshold: {DEBOUNCE_SECONDS} seconds')
 blink_led(3)  # Signal startup
 print_memory_status("After initialization")
 
-# Forever loop
+# Forever loop (read_sensor_debounced takes ~1s: 10 samples x 100ms)
 while True:
-    time.sleep(1)
-    
-    # Use debounced sensor reading to filter out noise
     sensor_value = read_sensor_debounced()
-    
-    if sensor_value == 1:  # Water detected (adjust based on your sensor logic)
+
+    if sensor_value == 1:  # Water detected (float switch open -> pulled HIGH)
         secondsFlooded += 1
         print(f"Water detected for {secondsFlooded} seconds (alarm at {DEBOUNCE_SECONDS}s)")
-        
+
         # Start alarm after DEBOUNCE_SECONDS of continuous detection
         if secondsFlooded == DEBOUNCE_SECONDS and not alarmTriggered:
-            print('ALERT: Water level is high! (confirmed after debounce)')
+            print("ALERT: Water level is high! (confirmed after debounce)")
             led.value(1)  # Solid LED to indicate alarm
             alarmTriggered = True
-            
+
             # Start the buzzer
             notBuzzingYet = False
             tim.init(period=1, mode=Timer.PERIODIC, callback=alarmSound)
-            
+
             # Try to send notifications
+            lastRetryMs = time.ticks_ms()
             try:
-                notificationSent = send_notifications()
+                send_notifications(sent_channels)
             except Exception as e:
                 print("Notification error but alarm continues:", e)
-        
-        # Keep alarm on and retry notification every 10 minutes if first attempt failed
+
+        # Keep alarm on and retry failed channels every RETRY_INTERVAL_MS
         elif secondsFlooded > DEBOUNCE_SECONDS:
-            print('ALERT: Water level is high!')
-            led.value(1)  # Solid LED for alarm
-    
-            # Ensure buzzer is on
+            print("ALERT: Water level is high!")
+            led.value(1)
+
             if notBuzzingYet:
                 notBuzzingYet = False
                 tim.init(period=1, mode=Timer.PERIODIC, callback=alarmSound)
-                
-            # Retry notification every 10 minutes if it failed before
-            if not notificationSent and secondsFlooded % 600 == 0:
+
+            if (
+                not all(sent_channels.values())
+                and lastRetryMs is not None
+                and time.ticks_diff(time.ticks_ms(), lastRetryMs) >= RETRY_INTERVAL_MS
+            ):
+                lastRetryMs = time.ticks_ms()
                 try:
                     gc.collect()
-                    notificationSent = send_notifications()
+                    send_notifications(sent_channels)
                 except Exception as e:
                     print(f"Retry notification error: {e}")
     else:
         toggle(led)  # Blink LED in normal operation
         if secondsFlooded > 0:
             print(f"Water level restored (was high for {secondsFlooded}s, alarm triggered: {alarmTriggered})")
-        
+
         secondsFlooded = 0
-        notificationSent = False
+        sent_channels = {"telegram": False, "gmail": False, "ntfy": False}
+        lastRetryMs = None
         notBuzzingYet = True
-        alarmTriggered = False  # Reset alarm state when water level returns to normal
+        alarmTriggered = False
         tim.deinit()  # Stop alarm sound
-
-
