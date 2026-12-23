@@ -77,53 +77,44 @@ def connect_wifi():
 def send_telegram_message():
     """Send a test message via Telegram"""
     print("Preparing to send Telegram message...")
-    
-    # Free up memory before request
+
     gc.collect()
-    free_memory = gc.mem_free()
-    print(f"Free memory before request: {free_memory} bytes")
-    
-    # Telegram bot details
+    print(f"Free memory before request: {gc.mem_free()} bytes")
+
     bot_token = config.TELEGRAM_BOT_TOKEN
     chat_id = config.TELEGRAM_CHAT_ID
     message = "🚨 SUMP ALARM! (TEST) Water level is high! Check the sump pump immediately!"
-    
-    # URL encode the message
-    message = message.replace(" ", "%20")
-    
-    url = f"https://api.telegram.org/bot{bot_token}/sendMessage?chat_id={chat_id}&text={message}"
-    
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    payload = {"chat_id": chat_id, "text": message}
+
+    response = None
     try:
-        print("Sending HTTP request to Telegram...")
-        response = urequests.get(url, timeout=20)
+        print("Sending HTTP POST request to Telegram...")
+        response = urequests.post(url, json=payload, timeout=20)
         print(f"Response status: {response.status_code}")
-        
+
         if response.status_code == 200:
             print("Message sent successfully!")
             text = response.text
             print("Response:", text[:100], "..." if len(text) > 100 else "")
-            blink_led(3)  # Triple blink for success
-            response.close()
+            blink_led(3)
             return True
         else:
             print(f"Failed with status code: {response.status_code}")
             print("Response:", response.text)
-            response.close()
-            blink_led(4)  # Four blinks for API error
+            blink_led(4)
             return False
-            
     except Exception as e:
         print(f"Error sending message: {e}")
-        blink_led(5)  # Five blinks for exception
+        blink_led(5)
         return False
     finally:
-        # Memory after request
-        gc.collect()
         if response:
             try:
                 response.close()
             except Exception:
                 pass
+        gc.collect()
         print(f"Free memory after request: {gc.mem_free()} bytes")
 
 def main():

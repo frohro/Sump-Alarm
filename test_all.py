@@ -39,30 +39,31 @@ def connect_wifi():
 def test_telegram():
     """Send Telegram notification"""
     print("\n1. Testing Telegram...")
-    
+
     bot_token = config.TELEGRAM_BOT_TOKEN
     chat_id = config.TELEGRAM_CHAT_ID
     message = "🚨 SUMP ALARM! (COMBINED TEST) All notification systems are being tested."
-    
-    encoded_message = message.replace(" ", "%20")
-    url = f"https://api.telegram.org/bot{bot_token}/sendMessage?chat_id={chat_id}&text={encoded_message}"
-    
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    payload = {"chat_id": chat_id, "text": message}
+
+    response = None
     try:
-        response = urequests.get(url, timeout=20)
+        response = urequests.post(url, json=payload, timeout=20)
         if response.status_code == 200:
             print("   ✓ Telegram SUCCESS")
-            response.close()
             return True
         else:
             print(f"   ✗ Telegram failed: {response.status_code}")
-            response.close()
             return False
     except Exception as e:
         print(f"   ✗ Telegram error: {e}")
         return False
     finally:
         if response:
-            response.close()
+            try:
+                response.close()
+            except Exception:
+                pass
 
 def test_gmail():
     """Send Gmail notification (only to first recipient in config)"""
